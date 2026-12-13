@@ -1,0 +1,1786 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PontoSmart 8h43 — Controle de Jornada</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Esconde o ícone padrão do input time oculto usado apenas como seletor auxiliar */
+    input[type="time"].hidden-picker {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+      pointer-events: none;
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.8; }
+      70% { transform: scale(1.08); opacity: 0; }
+      100% { transform: scale(0.95); opacity: 0; }
+    }
+    .animate-pulse-ring {
+      animation: pulse-ring 2s infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen antialiased selection:bg-indigo-500 selection:text-white">
+
+  <!-- Banner de Alerta / Notificação In-App (substitui alert()) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Banner de Alarme Ativo Disparado -->
+  <div id="alarm-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border-2 border-amber-500 rounded-2xl max-w-md w-full p-6 shadow-2xl text-center relative overflow-hidden">
+      <div class="w-16 h-16 rounded-full bg-amber-500/20 text-amber-500 flex items-center justify-center mx-auto mb-4 relative">
+        <span class="absolute inset-0 rounded-full bg-amber-500/30 animate-pulse-ring"></span>
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+        </svg>
+      </div>
+      <h3 id="alarm-modal-title" class="text-xl font-bold text-slate-900 dark:text-white mb-1">Hora de Bater o Ponto!</h3>
+      <p id="alarm-modal-desc" class="text-sm text-slate-600 dark:text-slate-300 mb-6">Seu horário programado chegou.</p>
+      <div class="flex gap-3 justify-center">
+        <button id="btn-dismiss-alarm" class="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold transition shadow-lg shadow-amber-500/25 cursor-pointer">
+          Entendido / Silenciar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Instruções Windows (Instalar App / Always on Top) -->
+  <div id="windows-help-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold flex items-center gap-2">
+          <svg class="w-5 h-5 text-indigo-500" fill="currentColor" viewBox="0 0 24 24"><path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/></svg>
+          Como deixar sempre visível no Windows
+        </h3>
+        <button id="btn-close-help" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer">✕</button>
+      </div>
+      <div class="space-y-4 text-sm text-slate-600 dark:text-slate-300">
+        <div class="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20">
+          <p class="font-semibold text-indigo-600 dark:text-indigo-400 mb-1">1. Janela Flutuante Nativa (Recomendado)</p>
+          <p>Clique no botão <strong>"Janela Flutuante"</strong> no topo do app. No Google Chrome ou Microsoft Edge, isso abre um mini-painel que fica <strong>sempre por cima</strong> de todos os seus programas no Windows.</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/70">
+          <p class="font-semibold text-slate-900 dark:text-white mb-1">2. Instalar como Aplicativo do Windows (PWA)</p>
+          <p>No menu do Edge ou Chrome (três pontinhos <code class="px-1 py-0.5 bg-slate-200 dark:bg-slate-700 rounded">⋮</code>), clique em <strong>Aplicativos → Instalar este site como um aplicativo</strong>. Ele ganhará um ícone na Barra de Tarefas e abrirá sem barra de endereço.</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/70">
+          <p class="font-semibold text-slate-900 dark:text-white mb-1">3. Atalho PowerToys (Sempre no Topo)</p>
+          <p>Se você usa o <em>Microsoft PowerToys</em> no Windows, pressione <kbd class="px-1.5 py-0.5 bg-slate-200 dark:bg-slate-700 rounded font-mono text-xs">Win + Ctrl + T</kbd> com a janela do ponto selecionada para fixá-la no topo.</p>
+        </div>
+      </div>
+      <button id="btn-ok-help" class="mt-5 w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition cursor-pointer">
+        Fechar Dicas
+      </button>
+    </div>
+  </div>
+
+  <!-- Container Principal -->
+  <div id="app-wrapper" class="max-w-5xl mx-auto px-4 py-5 sm:py-8 transition-all duration-300">
+    
+    <!-- Header / Barra Superior -->
+    <header class="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25 shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight">PontoSmart <span class="text-indigo-500">8h43</span></h1>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">Seg–Sex</span>
+          </div>
+          <p id="current-date-label" class="text-xs text-slate-500 dark:text-slate-400 capitalize">Carregando data...</p>
+        </div>
+      </div>
+
+      <!-- Controles Rápidos de Janela e Tema -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btn-fullscreen" title="Alternar modo Tela Cheia (oculta barra do Windows)" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition cursor-pointer">
+          <svg id="icon-fs-enter" class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 8V4m0 0h4M3 4l5 5m13-1V4m0 0h-4m4 0l-5 5M3 16v4m0 0h4m-4 0l5-5m13 5l-5-5m5 5v-4m0 4h-4" />
+          </svg>
+          <svg id="icon-fs-exit" class="w-4 h-4 text-amber-500 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4H4m5 5L3 3m12 6V4h5m-5 5l6-6M9 15v5H4m5-5l-6 6m12-6v5h5m-5-5l6 6" />
+          </svg>
+          <span id="fullscreen-btn-text">Tela Cheia</span>
+        </button>
+
+        <button id="btn-pip" title="Abrir mini-janela sempre por cima no Windows" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+          </svg>
+          <span class="hidden sm:inline">Janela Flutuante</span>
+          <span class="sm:hidden">Flutuar</span>
+        </button>
+
+        <button id="btn-compact-mode" title="Alternar entre painel completo e mini-widget compacto" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer">
+          <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+          </svg>
+          <span id="compact-btn-text">Modo Compacto</span>
+        </button>
+
+        <button id="btn-windows-help" title="Dicas para Windows" class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </button>
+
+        <button id="btn-theme" title="Alternar tema claro/escuro" class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition cursor-pointer">
+          <svg id="icon-sun" class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <svg id="icon-moon" class="w-4 h-4 block dark:hidden text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Grid Principal -->
+    <div id="main-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      
+      <!-- Coluna Esquerda / Principal (7 cols no desktop) -->
+      <div id="primary-column" class="lg:col-span-7 space-y-5">
+        
+        <!-- Card de Relógio Digital Ao Vivo em Destaque & Contagem Regressiva -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+            <div>
+              <div class="flex items-center gap-2 mb-1">
+                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                  <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span>
+                  AO VIVO
+                </span>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Hora Atual</span>
+              </div>
+              <div id="live-clock" class="text-4xl sm:text-5xl font-black tabular-nums tracking-tight text-slate-900 dark:text-white leading-none">
+                00:00:00
+              </div>
+              <p id="clock-subdate" class="text-xs font-medium text-slate-500 dark:text-slate-400 capitalize mt-1.5">
+                Carregando data...
+              </p>
+            </div>
+
+            <div class="text-left sm:text-right bg-slate-50 dark:bg-slate-800/60 px-4 py-3 rounded-xl border border-slate-200/70 dark:border-slate-700/60">
+              <span id="status-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span id="status-text">Jornada em Andamento</span>
+              </span>
+              <div class="mt-2">
+                <span class="text-xs text-slate-500 dark:text-slate-400 block" id="next-event-label">Próximo evento:</span>
+                <span class="text-lg font-extrabold tabular-nums text-indigo-600 dark:text-indigo-400" id="next-event-countdown">--:--:--</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Barra de Progresso da Jornada -->
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs font-medium">
+              <span class="text-slate-500 dark:text-slate-400">Progresso da Meta (<span id="progress-target-label">08h43m</span>)</span>
+              <span class="tabular-nums font-bold text-slate-700 dark:text-slate-200"><span id="worked-so-far">00h00m</span> / <span id="progress-target-total">08h43m</span> (<span id="progress-percent">0%</span>)</span>
+            </div>
+            <div class="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden p-0.5">
+              <div id="progress-bar" class="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-500 transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Card de Carga Horária Diária Editável (Padrão 08:43) -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl px-5 py-4 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" />
+              </svg>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <label for="input-workload" class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 cursor-pointer">Carga Horária Diária</label>
+                <span id="workload-custom-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300">Personalizada</span>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Padrão atual: <strong>08:43</strong> (edite se a jornada mudar)</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap">
+            <div class="flex items-center gap-1">
+              <button type="button" data-target="workload" data-delta="-5" class="btn-adjust-min px-2 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-violet-500 hover:text-white text-slate-700 dark:text-slate-200 transition cursor-pointer">-5m</button>
+              <button type="button" data-target="workload" data-delta="-1" class="btn-adjust-min px-2 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-violet-500 hover:text-white text-slate-700 dark:text-slate-200 transition cursor-pointer">-1m</button>
+            </div>
+
+            <div class="relative flex items-center">
+              <input
+                type="text"
+                id="input-workload"
+                inputmode="numeric"
+                maxlength="5"
+                placeholder="08:43"
+                value="08:43"
+                autocomplete="off"
+                title="Digite a carga horária diária (ex: 0843 ou 08:00)"
+                class="w-24 bg-slate-50 dark:bg-slate-800 border-2 border-violet-500/40 focus:border-violet-500 rounded-xl px-2.5 py-1.5 text-lg font-extrabold tabular-nums text-center text-slate-900 dark:text-white focus:outline-none transition"
+              />
+            </div>
+
+            <div class="flex items-center gap-1">
+              <button type="button" data-target="workload" data-delta="1" class="btn-adjust-min px-2 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-violet-500 hover:text-white text-slate-700 dark:text-slate-200 transition cursor-pointer">+1m</button>
+              <button type="button" data-target="workload" data-delta="5" class="btn-adjust-min px-2 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-violet-500 hover:text-white text-slate-700 dark:text-slate-200 transition cursor-pointer">+5m</button>
+            </div>
+
+            <button type="button" id="btn-reset-workload" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-violet-500/15 text-violet-700 dark:text-violet-300 hover:bg-violet-500 hover:text-white transition cursor-pointer">
+              Padrão 08:43
+            </button>
+          </div>
+        </section>
+
+        <!-- Card dos 2 Campos Editáveis + Retorno Automático -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Registro do Dia</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Preencha apenas a <strong>Entrada</strong> e a <strong>Saída pro Almoço</strong></p>
+            </div>
+            <button id="btn-reset-default" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer" title="Restaurar horário padrão 07:43 e 12:00">
+              Padrão (07:43 / 12:00)
+            </button>
+          </div>
+
+          <!-- Grid dos 2 Inputs Principais -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+            <!-- Campo 1: Entrada -->
+            <div id="box-entry" class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border-2 border-indigo-500/40 focus-within:border-indigo-500 focus-within:ring-4 focus-within:ring-indigo-500/10 transition">
+              <div class="flex items-center justify-between gap-1 mb-2">
+                <label for="input-entry" class="text-xs font-bold uppercase tracking-wide text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5 cursor-pointer">
+                  <span class="w-5 h-5 rounded-md bg-indigo-500 text-white text-[11px] flex items-center justify-center font-extrabold shrink-0">1</span>
+                  <span>Entrada na Empresa</span>
+                </label>
+                <div class="flex items-center gap-1">
+                  <button type="button" id="btn-picker-entry" title="Abrir relógio seletor" class="p-1 rounded bg-slate-200/70 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 hover:bg-indigo-500 hover:text-white transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  </button>
+                  <button type="button" id="btn-now-entry" class="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500 hover:text-white transition cursor-pointer">
+                    Agora
+                  </button>
+                </div>
+              </div>
+
+              <!-- Campo de Texto Livre com Máscara HH:MM + Picker Auxiliar -->
+              <div class="relative flex items-center">
+                <input
+                  type="text"
+                  id="input-entry"
+                  inputmode="numeric"
+                  maxlength="5"
+                  placeholder="07:43"
+                  value="07:43"
+                  autocomplete="off"
+                  title="Digite o horário de entrada (ex: 0752 ou 07:52)"
+                  class="w-full bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-2xl sm:text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 transition"
+                />
+                <input type="time" id="picker-entry" value="07:43" class="hidden-picker" tabindex="-1" />
+                <span id="status-entry-valid" class="absolute right-3 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 pointer-events-none">
+                  OK
+                </span>
+              </div>
+
+              <!-- Botões Rápidos de Ajuste (-5m, -1m, +1m, +5m) -->
+              <div class="flex items-center justify-between gap-1 mt-2.5">
+                <div class="flex items-center gap-1">
+                  <button type="button" data-target="entry" data-delta="-5" class="btn-adjust-min px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-200/80 dark:bg-slate-700/80 hover:bg-indigo-500 hover:text-white text-slate-700 dark:text-slate-200 transition cursor-pointer">-5m</button>
+                  <button type="button" data-target="entry" data-delta="-1" class="btn-adjust-min px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-200/80 dark:bg-slate-700/80 hover:bg-indigo-500 hover:text-white text-slate-700 dark:text-slate-200 transition cursor-pointer">-1m</button>
+                  <button type="button" data-target="entry" data-delta="1" class="btn-adjust-min px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-200/80 dark:bg-slate-700/80 hover:bg-indigo-500 hover:text-white text-slate-700 dark:text-slate-200 transition cursor-pointer">+1m</button>
+                  <button type="button" data-target="entry" data-delta="5" class="btn-adjust-min px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-200/80 dark:bg-slate-700/80 hover:bg-indigo-500 hover:text-white text-slate-700 dark:text-slate-200 transition cursor-pointer">+5m</button>
+                </div>
+                <span class="text-[11px] text-slate-500 dark:text-slate-400">Base: 07:43</span>
+              </div>
+            </div>
+
+            <!-- Campo 2: Saída Almoço -->
+            <div id="box-lunch-out" class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border-2 border-amber-500/40 focus-within:border-amber-500 focus-within:ring-4 focus-within:ring-amber-500/10 transition">
+              <div class="flex items-center justify-between gap-1 mb-2">
+                <label for="input-lunch-out" class="text-xs font-bold uppercase tracking-wide text-amber-600 dark:text-amber-400 flex items-center gap-1.5 cursor-pointer">
+                  <span class="w-5 h-5 rounded-md bg-amber-500 text-slate-950 text-[11px] flex items-center justify-center font-extrabold shrink-0">2</span>
+                  <span>Saída pro Almoço</span>
+                </label>
+                <div class="flex items-center gap-1">
+                  <button type="button" id="btn-picker-lunch-out" title="Abrir relógio seletor" class="p-1 rounded bg-slate-200/70 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 hover:bg-amber-500 hover:text-slate-950 transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  </button>
+                  <button type="button" id="btn-now-lunch-out" class="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-slate-950 transition cursor-pointer">
+                    Agora
+                  </button>
+                </div>
+              </div>
+
+              <!-- Campo de Texto Livre com Máscara HH:MM + Picker Auxiliar -->
+              <div class="relative flex items-center">
+                <input
+                  type="text"
+                  id="input-lunch-out"
+                  inputmode="numeric"
+                  maxlength="5"
+                  placeholder="12:00"
+                  value="12:00"
+                  autocomplete="off"
+                  title="Digite o horário de saída para o almoço (ex: 1205 ou 12:05)"
+                  class="w-full bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-2xl sm:text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 transition"
+                />
+                <input type="time" id="picker-lunch-out" value="12:00" class="hidden-picker" tabindex="-1" />
+                <span id="status-lunch-valid" class="absolute right-3 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 pointer-events-none">
+                  OK
+                </span>
+              </div>
+
+              <!-- Botões Rápidos de Ajuste (-5m, -1m, +1m, +5m) -->
+              <div class="flex items-center justify-between gap-1 mt-2.5">
+                <div class="flex items-center gap-1">
+                  <button type="button" data-target="lunchOut" data-delta="-5" class="btn-adjust-min px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-200/80 dark:bg-slate-700/80 hover:bg-amber-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 transition cursor-pointer">-5m</button>
+                  <button type="button" data-target="lunchOut" data-delta="-1" class="btn-adjust-min px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-200/80 dark:bg-slate-700/80 hover:bg-amber-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 transition cursor-pointer">-1m</button>
+                  <button type="button" data-target="lunchOut" data-delta="1" class="btn-adjust-min px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-200/80 dark:bg-slate-700/80 hover:bg-amber-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 transition cursor-pointer">+1m</button>
+                  <button type="button" data-target="lunchOut" data-delta="5" class="btn-adjust-min px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-200/80 dark:bg-slate-700/80 hover:bg-amber-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 transition cursor-pointer">+5m</button>
+                </div>
+                <span class="text-[11px] text-slate-500 dark:text-slate-400">1º Turno: <strong id="morning-duration" class="text-slate-700 dark:text-slate-300 tabular-nums">04h17m</strong></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Aviso de Validação caso Saída Almoço < Entrada -->
+          <div id="validation-warning" class="hidden mb-4 p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs font-semibold flex items-center gap-2">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <span id="validation-warning-text">A saída para o almoço deve ser posterior à entrada na empresa.</span>
+          </div>
+
+          <!-- Linha do Tempo Calculada Automaticamente (Retorno Almoço + Saída Final) -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- Retorno do Almoço (Automático +1h, com ajuste fino opcional) -->
+            <div class="p-4 rounded-xl bg-slate-100/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/70">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Retorno do Almoço</span>
+                <span id="lunch-mode-tag" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">Auto (+1h00)</span>
+              </div>
+              <div class="flex items-baseline justify-between gap-2">
+                <div id="calc-lunch-return" class="text-2xl sm:text-3xl font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
+                  13:00
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" id="btn-returned-now" title="Marcar que voltei do almoço exatamente agora" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-200/80 dark:bg-slate-700 hover:bg-indigo-500 hover:text-white transition cursor-pointer">
+                    Voltei agora
+                  </button>
+                  <button type="button" id="btn-reset-lunch-auto" title="Voltar ao cálculo automático de +1h" class="hidden text-[11px] font-semibold px-2 py-1 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-300 hover:bg-amber-500/30 transition cursor-pointer">
+                    +1h
+                  </button>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Intervalo: <strong id="lunch-duration-label" class="tabular-nums">60 min</strong> • Faltam: <strong id="remaining-duration" class="tabular-nums text-indigo-600 dark:text-indigo-400">04h26m</strong>
+              </p>
+            </div>
+
+            <!-- Saída Exata da Empresa (Destaque Principal) -->
+            <div class="p-4 rounded-xl bg-gradient-to-br from-emerald-500/15 to-teal-500/10 border-2 border-emerald-500/40 relative">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-extrabold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">Saída Exata (<span id="exit-card-workload">8h43m</span>)</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950">META EXATA</span>
+              </div>
+              <div class="flex items-baseline justify-between">
+                <div id="calc-exit-time" class="text-3xl sm:text-4xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">
+                  17:26
+                </div>
+                <span id="exit-diff-ref" class="text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">
+                  (-4m vs 17:30)
+                </span>
+              </div>
+              <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-1">
+                Limite sem extra (+5m): <strong id="tolerance-limit" class="tabular-nums text-amber-600 dark:text-amber-400">17:31</strong>
+              </p>
+            </div>
+          </div>
+
+          <!-- Indicador Visual de Tolerância / Risco de Hora Extra -->
+          <div class="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+              <span class="text-slate-600 dark:text-slate-300">Janela ideal de saída (CLT ±5 min): <strong id="ideal-window" class="tabular-nums text-slate-900 dark:text-white">17:21 às 17:31</strong></span>
+            </div>
+            <button id="btn-save-today" class="px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white font-semibold transition flex items-center gap-1.5 cursor-pointer shadow-sm">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+              Salvar Ponto de Hoje
+            </button>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- Coluna Direita: Alarmes e Histórico Semanal (5 cols no desktop) -->
+      <div id="secondary-column" class="lg:col-span-5 space-y-5">
+        
+        <!-- Card de Sistema de Alarmes e Som -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-500 flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                </svg>
+              </div>
+              <div>
+                <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100">Alarmes Inteligentes</h2>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Aviso sonoro + Notificação Windows</p>
+              </div>
+            </div>
+
+            <!-- Toggle Geral de Alarmes -->
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="toggle-alarms-master" class="sr-only peer" checked>
+              <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+            </label>
+          </div>
+
+          <!-- Lista dos 3 Alarmes -->
+          <div id="alarms-list" class="space-y-2.5 mb-4">
+            <!-- Alarme 1: Almoço -->
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/50">
+              <div class="flex items-center gap-2.5">
+                <input type="checkbox" id="alarm-lunch-out-enabled" checked class="w-4 h-4 rounded accent-indigo-600 cursor-pointer">
+                <div>
+                  <p class="text-xs font-bold text-slate-800 dark:text-slate-200">Saída pro Almoço</p>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400">Toca às <span id="alarm-time-lunch-out" class="font-bold tabular-nums text-amber-600 dark:text-amber-400">12:00</span></p>
+                </div>
+              </div>
+              <span id="badge-alarm-1" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">Ativo</span>
+            </div>
+
+            <!-- Alarme 2: Retorno Almoço -->
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/50">
+              <div class="flex items-center gap-2.5">
+                <input type="checkbox" id="alarm-lunch-return-enabled" checked class="w-4 h-4 rounded accent-indigo-600 cursor-pointer">
+                <div>
+                  <p class="text-xs font-bold text-slate-800 dark:text-slate-200">Retorno do Almoço</p>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400">Toca às <span id="alarm-time-lunch-return" class="font-bold tabular-nums text-indigo-600 dark:text-indigo-400">13:00</span></p>
+                </div>
+              </div>
+              <span id="badge-alarm-2" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">Ativo</span>
+            </div>
+
+            <!-- Alarme 3: Saída da Empresa -->
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+              <div class="flex items-center gap-2.5">
+                <input type="checkbox" id="alarm-exit-enabled" checked class="w-4 h-4 rounded accent-emerald-600 cursor-pointer">
+                <div>
+                  <p class="text-xs font-bold text-emerald-800 dark:text-emerald-300">Saída da Empresa (Evitar Extra)</p>
+                  <p class="text-[11px] text-emerald-700/80 dark:text-emerald-400/80">Aviso às <span id="alarm-time-exit" class="font-bold tabular-nums">17:26</span></p>
+                </div>
+              </div>
+              <span id="badge-alarm-3" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">Ativo</span>
+            </div>
+          </div>
+
+          <!-- Opção de Pré-aviso 5 min antes + Botões de Teste -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div class="flex items-center gap-3">
+              <label class="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                <input type="checkbox" id="alarm-pre-warning" checked class="w-3.5 h-3.5 rounded accent-indigo-600 cursor-pointer">
+                <span>Pré-aviso 5 min antes</span>
+              </label>
+
+              <select id="select-alarm-tone" title="Escolher timbre do alarme" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer">
+                <option value="gentle">Toque Suave</option>
+                <option value="chime">Sino Cristalino</option>
+                <option value="urgent">Alerta Intenso</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button id="btn-req-notif" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer">
+                Ativar Notif.
+              </button>
+              <button id="btn-test-sound" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 transition flex items-center gap-1 cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                </svg>
+                Testar Som
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Card de Histórico Semanal (Seg a Sex) -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100">Histórico da Semana</h2>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Meta diária: <span id="history-target-label">08h43m</span> (Seg a Sex)</p>
+            </div>
+            <div class="text-right">
+              <span class="text-[10px] uppercase font-bold text-slate-400 block">Saldo Semanal</span>
+              <span id="weekly-balance" class="text-sm font-extrabold tabular-nums text-emerald-500">+00h00m</span>
+            </div>
+          </div>
+
+          <div id="weekly-list" class="space-y-2 max-h-56 overflow-y-auto pr-1">
+            <!-- Preenchido via JS -->
+          </div>
+
+          <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap justify-between items-center gap-2">
+            <div class="flex items-center gap-1.5">
+              <button id="btn-export-backup" title="Baixar backup em JSON para usar em outro PC" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-indigo-500 hover:text-white text-slate-700 dark:text-slate-200 transition cursor-pointer">
+                Exportar JSON
+              </button>
+              <button id="btn-import-backup" title="Restaurar backup JSON de outro PC" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-indigo-500 hover:text-white text-slate-700 dark:text-slate-200 transition cursor-pointer">
+                Importar JSON
+              </button>
+              <input type="file" id="input-import-file" accept=".json,application/json" class="hidden" />
+            </div>
+            <button id="btn-clear-history" class="text-[11px] font-semibold text-rose-500 hover:underline cursor-pointer">
+              Limpar Histórico
+            </button>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * PontoSmart — Lógica de Cálculo de Jornada Editável, Relógio em Tempo Real,
+     * Alarmes Sonoros (Web Audio API), Document Picture-in-Picture e Histórico Local.
+     */
+
+    // Constantes da regra de negócio
+    const DEFAULT_WORKLOAD_STR = '08:43';
+    const DEFAULT_WORK_MINUTES = 8 * 60 + 43; // 8h43m = 523 minutos padrão
+    const DEFAULT_LUNCH_DURATION = 60;        // 1 hora de almoço (60 minutos)
+    const REFERENCE_EXIT_MINUTES = 17 * 60 + 30; // 17:30 apenas para comparação visual
+
+    // Estado da Aplicação
+    let state = {
+      entry: '07:43',
+      lunchOut: '12:00',
+      workload: DEFAULT_WORKLOAD_STR,
+      customLunchReturn: null, // null = automático (lunchOut + 60 min)
+      alarmsMaster: true,
+      alarmLunchOut: true,
+      alarmLunchReturn: true,
+      alarmExit: true,
+      preWarning5Min: true,
+      alarmTone: 'gentle',
+      compactMode: false,
+      firedAlarmsToday: {}, // Evita disparar o mesmo alarme repetidamente no mesmo minuto
+      history: []
+    };
+
+    // Referência para janela Picture-in-Picture ou Popup flutuante ativa
+    let pipWindowRef = null;
+
+    function getTargetWorkMinutes() {
+      const mins = timeStrToMinutes(state.workload);
+      return mins > 0 ? mins : DEFAULT_WORK_MINUTES;
+    }
+
+    // --- UTILITÁRIOS DE TEMPO E MÁSCARA DE DIGITAÇÃO ---
+
+    /**
+     * Valida se uma string está no formato exato HH:MM (00:00 até 23:59)
+     */
+    function isValidTimeStr(str) {
+      if (typeof str !== 'string') return false;
+      const match = str.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+      return Boolean(match);
+    }
+
+    /**
+     * Formata dígitos digitados em tempo real para HH:MM (ex: "0752" -> "07:52")
+     */
+    function applyTimeMask(rawValue) {
+      const digits = rawValue.replace(/\D/g, '').slice(0, 4);
+      if (digits.length <= 2) {
+        return digits;
+      }
+      return `${digits.slice(0, 2)}:${digits.slice(2)}`;
+    }
+
+    /**
+     * Normaliza entradas parciais ao sair do campo (blur), ex: "7:5" -> "07:05", "8" -> "08:00"
+     */
+    function normalizeTimeOnBlur(rawValue, fallback) {
+      const digits = rawValue.replace(/\D/g, '');
+      if (!digits) return fallback;
+
+      let h = 0;
+      let m = 0;
+
+      if (digits.length === 1) {
+        h = parseInt(digits, 10);
+        m = 0;
+      } else if (digits.length === 2) {
+        h = parseInt(digits, 10);
+        m = 0;
+      } else if (digits.length === 3) {
+        h = parseInt(digits.slice(0, 1), 10);
+        m = parseInt(digits.slice(1, 3), 10);
+      } else {
+        h = parseInt(digits.slice(0, 2), 10);
+        m = parseInt(digits.slice(2, 4), 10);
+      }
+
+      if (isNaN(h) || h < 0 || h > 23) return fallback;
+      if (isNaN(m) || m < 0 || m > 59) return fallback;
+
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function timeStrToMinutes(timeStr) {
+      if (!timeStr || !timeStr.includes(':')) return 0;
+      const [h, m] = timeStr.split(':').map(Number);
+      return (h || 0) * 60 + (m || 0);
+    }
+
+    function minutesToTimeStr(totalMinutes) {
+      // Normaliza dentro de 24h (1440 min)
+      let mins = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function formatDuration(minutes) {
+      const sign = minutes < 0 ? '-' : '';
+      const abs = Math.abs(Math.round(minutes));
+      const h = Math.floor(abs / 60);
+      const m = abs % 60;
+      return `${sign}${String(h).padStart(2, '0')}h${String(m).padStart(2, '0')}m`;
+    }
+
+    function formatSecondsCountdown(totalSeconds) {
+      if (totalSeconds <= 0) return '00:00:00';
+      const h = Math.floor(totalSeconds / 3600);
+      const m = Math.floor((totalSeconds % 3600) / 60);
+      const s = totalSeconds % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function getTodayKey() {
+      const now = new Date();
+    // --- CÁLCULO PRINCIPAL DA JORNADA ---
+
+    function calculateSchedule() {
+      const entryMins = timeStrToMinutes(state.entry);
+      const rawLunchOutMins = timeStrToMinutes(state.lunchOut);
+      const targetWorkMins = getTargetWorkMinutes();
+      const warningEl = document.getElementById('validation-warning');
+
+      let lunchOutMins = rawLunchOutMins;
+      if (rawLunchOutMins < entryMins) {
+        lunchOutMins = entryMins;
+        if (warningEl) warningEl.classList.remove('hidden');
+      } else {
+        if (warningEl) warningEl.classList.add('hidden');
+      }
+
+      // 1. Horas trabalhadas no 1º turno (manhã)
+      const morningWorkedMins = Math.max(0, lunchOutMins - entryMins);
+
+      // 2. Retorno do almoço (automático +60 min ou manual se usuário clicou "Voltei agora")
+      let lunchReturnMins;
+      let lunchDurationMins;
+      if (state.customLunchReturn !== null) {
+        lunchReturnMins = timeStrToMinutes(state.customLunchReturn);
+        if (lunchReturnMins < lunchOutMins) lunchReturnMins = lunchOutMins + DEFAULT_LUNCH_DURATION;
+        lunchDurationMins = lunchReturnMins - lunchOutMins;
+      } else {
+        lunchDurationMins = DEFAULT_LUNCH_DURATION;
+        lunchReturnMins = lunchOutMins + DEFAULT_LUNCH_DURATION;
+      }
+
+      // 3. Tempo restante para completar exatamente a carga horária configurada
+      const remainingMins = Math.max(0, targetWorkMins - morningWorkedMins);
+
+      // 4. Horário exato de saída da empresa
+      const exactExitMins = lunchReturnMins + remainingMins;
+
+      return {
+        entryMins,
+        lunchOutMins,
+        lunchReturnMins,
+        lunchDurationMins,
+        morningWorkedMins,
+        remainingMins,
+        exactExitMins,
+        targetWorkMins,
+        targetWorkFormatted: formatDuration(targetWorkMins),
+        entryStr: minutesToTimeStr(entryMins),
+        lunchOutStr: minutesToTimeStr(lunchOutMins),
+        lunchReturnStr: minutesToTimeStr(lunchReturnMins),
+        exactExitStr: minutesToTimeStr(exactExitMins),
+        toleranceStartStr: minutesToTimeStr(exactExitMins - 5),
+        toleranceEndStr: minutesToTimeStr(exactExitMins + 5),
+        diffFrom1730: exactExitMins - REFERENCE_EXIT_MINUTES
+      };
+    }
+
+    // --- SISTEMA DE ÁUDIO (WEB AUDIO API) E NOTIFICAÇÕES ---
+
+    function playAlarmSound(overrideType = null) {
+      try {
+        const type = overrideType || state.alarmTone || 'gentle';
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+
+        let notes = [523.25, 659.25, 783.99, 1046.50]; // gentle
+        let wave = 'sine';
+
+        if (type === 'urgent') {
+          notes = [587.33, 880.00, 587.33, 880.00, 1046.50];
+          wave = 'triangle';
+        } else if (type === 'chime') {
+          notes = [659.25, 830.61, 987.77, 1318.51];
+          wave = 'sine';
+        }
+
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = wave;
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.16);
+
+          gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.26, ctx.currentTime + idx * 0.16 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.16 + 0.36);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+
+          osc.start(ctx.currentTime + idx * 0.16);
+          osc.stop(ctx.currentTime + idx * 0.16 + 0.4);
+        });
+      } catch (e) {
+        console.warn('Áudio bloqueado antes de interação do usuário:', e);
+      }
+    }
+
+    function requestWindowsNotificationPermission() {
+      if (!('Notification' in window)) {
+        showToast('Seu navegador não suporta notificações do sistema.', 'warning');
+        return;
+      }
+      Notification.requestPermission().then(permission => {
+        if (permission === 'granted') {
+          showToast('Notificações do Windows ativadas com sucesso!', 'success');
+          new Notification('PontoSmart 8h43', {
+            body: 'Você receberá alertas na hora do almoço, retorno e saída!',
+          });
+        } else {
+          showToast('Permissão de notificação negada no navegador.', 'warning');
+        }
+      });
+    }
+
+    function triggerAlarm(id, title, message, urgent = false) {
+      const today = getTodayKey();
+      const key = `${today}_${id}`;
+      if (state.firedAlarmsToday[key]) return;
+      state.firedAlarmsToday[key] = true;
+      saveState();
+
+      // 1. Som
+      playAlarmSound(urgent ? 'urgent' : null);
+
+      // 2. Notificação Nativa do Windows
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(title, { body: message, requireInteraction: true });
+        } catch (err) {
+          console.error(err);
+        }
+      }
+
+      // 3. Modal visual na tela
+      document.getElementById('alarm-modal-title').textContent = title;
+      document.getElementById('alarm-modal-desc').textContent = message;
+      document.getElementById('alarm-modal').classList.remove('hidden');
+    }
+
+    // --- TOAST IN-APP (SUBSTITUI ALERT) ---
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-400',
+        warning: 'bg-amber-500 text-slate-950 border-amber-300',
+        info: 'bg-slate-900 dark:bg-indigo-600 text-white border-indigo-400'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-xl border text-xs font-semibold flex items-center justify-between gap-3 transition-all duration-300 transform translate-y-0 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${message}</span><button class="opacity-75 hover:opacity-100 font-bold cursor-pointer">✕</button>`;
+      toast.querySelector('button').onclick = () => toast.remove();
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 4000);
+    }
+
+    // --- ATUALIZAÇÃO DA INTERFACE E RELÓGIO EM TEMPO REAL ---
+
+    function updateUI() {
+      const calc = calculateSchedule();
+
+      // Atualiza rótulos da carga horária dinâmica
+      document.getElementById('progress-target-label').textContent = calc.targetWorkFormatted;
+      document.getElementById('progress-target-total').textContent = calc.targetWorkFormatted;
+      document.getElementById('exit-card-workload').textContent = calc.targetWorkFormatted;
+      document.getElementById('history-target-label').textContent = calc.targetWorkFormatted;
+
+      const customWorkloadBadge = document.getElementById('workload-custom-badge');
+      if (state.workload !== DEFAULT_WORKLOAD_STR) {
+        customWorkloadBadge.classList.remove('hidden');
+      } else {
+        customWorkloadBadge.classList.add('hidden');
+      }
+
+      // Atualiza valores calculados
+      document.getElementById('morning-duration').textContent = formatDuration(calc.morningWorkedMins);
+      document.getElementById('calc-lunch-return').textContent = calc.lunchReturnStr;
+      document.getElementById('lunch-duration-label').textContent = `${calc.lunchDurationMins} min`;
+      document.getElementById('remaining-duration').textContent = formatDuration(calc.remainingMins);
+      document.getElementById('calc-exit-time').textContent = calc.exactExitStr;
+      document.getElementById('tolerance-limit').textContent = calc.toleranceEndStr;
+      document.getElementById('ideal-window').textContent = `${calc.toleranceStartStr} às ${calc.toleranceEndStr}`;
+
+      // Diferença em relação às 17:30 de referência
+      const diffEl = document.getElementById('exit-diff-ref');
+      if (calc.diffFrom1730 === 0) {
+        diffEl.textContent = '(Exato 17:30)';
+      } else if (calc.diffFrom1730 < 0) {
+        diffEl.textContent = `(${calc.diffFrom1730}m vs 17:30)`;
+      } else {
+        diffEl.textContent = `(+${calc.diffFrom1730}m vs 17:30)`;
+      }
+
+      // Tag de modo do almoço (Auto vs Manual)
+      const lunchTag = document.getElementById('lunch-mode-tag');
+      const resetLunchBtn = document.getElementById('btn-reset-lunch-auto');
+      if (state.customLunchReturn !== null) {
+        lunchTag.textContent = 'Ajustado Manual';
+        lunchTag.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-300';
+        resetLunchBtn.classList.remove('hidden');
+      } else {
+        lunchTag.textContent = 'Auto (+1h00)';
+        lunchTag.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300';
+        resetLunchBtn.classList.add('hidden');
+      }
+
+      // Atualiza horários exibidos nos cards de alarme
+      document.getElementById('alarm-time-lunch-out').textContent = calc.lunchOutStr;
+      document.getElementById('alarm-time-lunch-return').textContent = calc.lunchReturnStr;
+      document.getElementById('alarm-time-exit').textContent = calc.exactExitStr;
+
+      // Atualiza badges dos alarmes
+      const updateBadge = (id, enabled) => {
+        const el = document.getElementById(id);
+        const active = state.alarmsMaster && enabled;
+        el.textContent = active ? 'Ativo' : 'Off';
+        el.style.opacity = active ? '1' : '0.45';
+      };
+      updateBadge('badge-alarm-1', state.alarmLunchOut);
+      updateBadge('badge-alarm-2', state.alarmLunchReturn);
+      updateBadge('badge-alarm-3', state.alarmExit);
+
+      updateLiveClockAndProgress(calc);
+      updatePipContent(calc);
+    }
+
+    function updateLiveClockAndProgress(calc = calculateSchedule()) {
+      const now = new Date();
+      const hours = now.getHours();
+      const minutes = now.getMinutes();
+      const seconds = now.getSeconds();
+
+      // Relógio atual em tempo real (HH:MM:SS)
+      const clockStr = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+      document.getElementById('live-clock').textContent = clockStr;
+
+      // Data formatada em PT-BR no cabeçalho e no card do relógio
+      const dateOptions = { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' };
+      const formattedDate = now.toLocaleDateString('pt-BR', dateOptions);
+      document.getElementById('current-date-label').textContent = formattedDate;
+      const subDateEl = document.getElementById('clock-subdate');
+      if (subDateEl) subDateEl.textContent = formattedDate;
+
+      const nowTotalSeconds = hours * 3600 + minutes * 60 + seconds;
+      const entrySec = calc.entryMins * 60;
+      const lunchOutSec = calc.lunchOutMins * 60;
+      const lunchReturnSec = calc.lunchReturnMins * 60;
+      const exitSec = calc.exactExitMins * 60;
+
+      // Cálculo de minutos efetivamente trabalhados até o momento
+      let workedSeconds = 0;
+      if (nowTotalSeconds <= entrySec) {
+        workedSeconds = 0;
+      } else if (nowTotalSeconds <= lunchOutSec) {
+        workedSeconds = nowTotalSeconds - entrySec;
+      } else if (nowTotalSeconds <= lunchReturnSec) {
+        workedSeconds = lunchOutSec - entrySec;
+      } else {
+        const morningSec = lunchOutSec - entrySec;
+        const afternoonSec = nowTotalSeconds - lunchReturnSec;
+        workedSeconds = morningSec + afternoonSec;
+      }
+
+      const workedMins = Math.floor(workedSeconds / 60);
+      const pct = Math.min(100, Math.max(0, (workedMins / calc.targetWorkMins) * 100));
+
+      document.getElementById('worked-so-far').textContent = formatDuration(workedMins);
+      document.getElementById('progress-percent').textContent = `${Math.floor(pct)}%`;
+      document.getElementById('progress-bar').style.width = `${pct}%`;
+
+      // Status dinâmico e contagem regressiva para o próximo evento
+      const statusBadge = document.getElementById('status-badge');
+      const statusText = document.getElementById('status-text');
+      const nextEventLabel = document.getElementById('next-event-label');
+      const nextEventCountdown = document.getElementById('next-event-countdown');
+
+      if (nowTotalSeconds < entrySec) {
+        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-500/15 text-slate-600 dark:text-slate-300';
+        statusText.textContent = 'Aguardando Entrada';
+        nextEventLabel.textContent = 'Entrada em:';
+        nextEventCountdown.textContent = formatSecondsCountdown(entrySec - nowTotalSeconds);
+      } else if (nowTotalSeconds < lunchOutSec) {
+        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-500/15 text-indigo-600 dark:text-indigo-400';
+        statusText.textContent = '1º Turno (Manhã)';
+        nextEventLabel.textContent = 'Almoço em:';
+        nextEventCountdown.textContent = formatSecondsCountdown(lunchOutSec - nowTotalSeconds);
+      } else if (nowTotalSeconds < lunchReturnSec) {
+        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400';
+        statusText.textContent = 'Intervalo de Almoço';
+        nextEventLabel.textContent = 'Retorno em:';
+        nextEventCountdown.textContent = formatSecondsCountdown(lunchReturnSec - nowTotalSeconds);
+      } else if (nowTotalSeconds < exitSec) {
+        const diffExit = exitSec - nowTotalSeconds;
+        if (diffExit <= 300) {
+          statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-600 dark:text-amber-300';
+          statusText.textContent = 'Quase na Hora de Sair!';
+        } else {
+          statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
+          statusText.textContent = '2º Turno (Tarde)';
+        }
+        nextEventLabel.textContent = 'Saída exata em:';
+        nextEventCountdown.textContent = formatSecondsCountdown(diffExit);
+      } else {
+        const overtimeSec = nowTotalSeconds - exitSec;
+        if (overtimeSec <= 300) {
+          statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-600 dark:text-emerald-300';
+          statusText.textContent = `Meta ${calc.targetWorkFormatted} Concluída!`;
+          nextEventLabel.textContent = 'Tolerância (+5m):';
+          nextEventCountdown.textContent = formatSecondsCountdown(300 - overtimeSec);
+        } else {
+          statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-600 dark:text-rose-400';
+          statusText.textContent = 'Atenção: Hora Extra!';
+          nextEventLabel.textContent = 'Excedido em:';
+          nextEventCountdown.textContent = `+${formatSecondsCountdown(overtimeSec)}`;
+        }
+      }
+
+      // Checagem de Disparos de Alarme (apenas no segundo 00 a 02 do minuto exato)
+      if (state.alarmsMaster && seconds <= 2) {
+        const currentMins = hours * 60 + minutes;
+
+        // 1. Saída para o Almoço
+        if (state.alarmLunchOut) {
+          if (state.preWarning5Min && currentMins === calc.lunchOutMins - 5) {
+            triggerAlarm('lunch_out_pre', 'Faltam 5 min para o Almoço', `Prepare-se para sair às ${calc.lunchOutStr}.`);
+          }
+          if (currentMins === calc.lunchOutMins) {
+            triggerAlarm('lunch_out_now', 'Hora do Almoço!', `Já são ${calc.lunchOutStr}. Bom almoço! Retorno previsto às ${calc.lunchReturnStr}.`);
+          }
+        }
+
+        // 2. Retorno do Almoço
+        if (state.alarmLunchReturn) {
+          if (state.preWarning5Min && currentMins === calc.lunchReturnMins - 5) {
+            triggerAlarm('lunch_ret_pre', 'Faltam 5 min para Retornar', `Seu retorno do almoço é às ${calc.lunchReturnStr}.`);
+          }
+          if (currentMins === calc.lunchReturnMins) {
+            triggerAlarm('lunch_ret_now', 'Retorno do Almoço!', `Já são ${calc.lunchReturnStr}. Hora de retomar o 2º turno.`);
+          }
+        }
+
+        // 3. Saída da Empresa (Proteção contra hora extra)
+        if (state.alarmExit) {
+          if (state.preWarning5Min && currentMins === calc.exactExitMins - 5) {
+            triggerAlarm('exit_pre', 'Faltam 5 min para Encerrar!', `Sua saída exata (${calc.targetWorkFormatted}) é às ${calc.exactExitStr}. Prepare-se para bater o ponto.`);
+          }
+          if (currentMins === calc.exactExitMins) {
+            triggerAlarm('exit_now', 'Hora de Bater o Ponto e Sair!', `Você completou ${calc.targetWorkFormatted} (${calc.exactExitStr}). Bata o ponto agora para evitar hora extra!`, true);
+          }
+        }
+      }
+    }
+
+    // --- MODO TELA CHEIA (FULLSCREEN API) ---
+
+    function toggleFullscreenMode() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {
+          showToast('Não foi possível ativar a Tela Cheia neste navegador.', 'warning');
+        });
+      } else {
+        if (document.exitFullscreen) {
+          document.exitFullscreen();
+        }
+      }
+    }
+
+    function syncFullscreenButtonUI() {
+      const isFs = Boolean(document.fullscreenElement);
+      const enterIcon = document.getElementById('icon-fs-enter');
+      const exitIcon = document.getElementById('icon-fs-exit');
+      const label = document.getElementById('fullscreen-btn-text');
+      if (!enterIcon || !exitIcon || !label) return;
+
+      if (isFs) {
+        enterIcon.classList.add('hidden');
+        exitIcon.classList.remove('hidden');
+        label.textContent = 'Sair Tela Cheia';
+      } else {
+        enterIcon.classList.remove('hidden');
+        exitIcon.classList.add('hidden');
+        label.textContent = 'Tela Cheia';
+      }
+    }
+
+    // --- JANELA FLUTUANTE NATIVA (DOCUMENT PICTURE-IN-PICTURE + POPUP FALLBACK) ---
+
+    function renderFloatingWindowDOM(win) {
+      win.document.head.innerHTML = `
+        <title>PontoSmart 8h43 — Sempre Visível</title>
+        <style>
+          * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+          body { background: #0f172a; color: #f8fafc; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; height: 100vh; user-select: none; }
+          .row { display: flex; justify-content: space-between; align-items: center; }
+          .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: rgba(16, 185, 129, 0.2); color: #34d399; }
+          .clock { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+          .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+          .box { background: #1e293b; padding: 8px 10px; border-radius: 10px; border: 1px solid #334155; }
+          .box.highlight { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.5); }
+          .lbl { font-size: 10px; text-transform: uppercase; color: #94a3b8; font-weight: 700; }
+          .val { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; }
+          .highlight .val { color: #34d399; }
+          .footer { font-size: 11px; color: #cbd5e1; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #1e293b; padding-top: 8px; }
+        </style>
+      `;
+
+      win.document.body.innerHTML = `
+        <div class="row">
+          <span class="clock" id="pip-clock">00:00:00</span>
+          <span class="badge" id="pip-status">8h43m</span>
+        </div>
+        <div class="grid">
+          <div class="box">
+            <div class="lbl">Almoço / Retorno</div>
+            <div class="val" id="pip-lunch">12:00 → 13:00</div>
+          </div>
+          <div class="box highlight">
+            <div class="lbl">Saída Exata</div>
+            <div class="val" id="pip-exit">17:26</div>
+          </div>
+        </div>
+        <div class="footer">
+          <span id="pip-next-lbl">Próximo: --</span>
+          <strong id="pip-countdown" style="font-variant-numeric: tabular-nums; color: #818cf8;">00:00:00</strong>
+        </div>
+      `;
+    }
+
+    async function toggleFloatingPiPWindow() {
+      // Se já estiver aberta, fecha
+      if (pipWindowRef && !pipWindowRef.closed) {
+        pipWindowRef.close();
+        pipWindowRef = null;
+        return;
+      }
+
+      // Tentativa 1: Document Picture-in-Picture (Sempre por cima nativo no Windows)
+      if ('documentPictureInPicture' in window) {
+        try {
+          const pipWin = await window.documentPictureInPicture.requestWindow({
+            width: 340,
+            height: 235
+          });
+          pipWindowRef = pipWin;
+          renderFloatingWindowDOM(pipWin);
+          updatePipContent(calculateSchedule());
+          showToast('Janela flutuante ativa! Ela ficará sempre por cima no Windows.', 'success');
+          return;
+        } catch (err) {
+          console.warn('PiP indisponível, tentando janela popup compacta:', err);
+        }
+      }
+
+      // Tentativa 2 (Fallback): Janela Popup Compacta posicionada no canto da tela
+      const leftPos = Math.max(0, window.screen.availWidth - 360);
+      const topPos = Math.max(0, window.screen.availHeight - 280);
+      const popupWin = window.open(
+        '',
+        'PontoSmartWidget',
+        `width=340,height=235,left=${leftPos},top=${topPos},menubar=no,toolbar=no,location=no,status=no,resizable=yes`
+      );
+
+      if (popupWin) {
+        pipWindowRef = popupWin;
+        renderFloatingWindowDOM(popupWin);
+        updatePipContent(calculateSchedule());
+        showToast('Mini-janela aberta! Use Win + Ctrl + T (PowerToys) se quiser fixar no topo.', 'success');
+      } else {
+        showToast('Popups bloqueados. Ativando Modo Compacto na tela!', 'warning');
+        toggleCompactMode(true);
+      }
+    }
+
+    function updatePipContent(calc) {
+      if (!pipWindowRef || pipWindowRef.closed) return;
+      const doc = pipWindowRef.document;
+      const clockEl = doc.getElementById('pip-clock');
+      if (!clockEl) return;
+
+      clockEl.textContent = document.getElementById('live-clock').textContent;
+      doc.getElementById('pip-status').textContent = document.getElementById('status-text').textContent;
+      doc.getElementById('pip-lunch').textContent = `${calc.lunchOutStr} → ${calc.lunchReturnStr}`;
+      doc.getElementById('pip-exit').textContent = calc.exactExitStr;
+      doc.getElementById('pip-next-lbl').textContent = document.getElementById('next-event-label').textContent;
+      doc.getElementById('pip-countdown').textContent = document.getElementById('next-event-countdown').textContent;
+    }
+
+    // --- MODO COMPACTO (MINI-WIDGET NA TELA) ---
+
+    function toggleCompactMode(forceState = null) {
+      state.compactMode = forceState !== null ? forceState : !state.compactMode;
+      const wrapper = document.getElementById('app-wrapper');
+      const mainGrid = document.getElementById('main-grid');
+      const primaryCol = document.getElementById('primary-column');
+      const secondaryCol = document.getElementById('secondary-column');
+      const btnText = document.getElementById('compact-btn-text');
+
+      if (state.compactMode) {
+        wrapper.classList.remove('max-w-5xl');
+        wrapper.classList.add('max-w-md');
+        mainGrid.classList.remove('lg:grid-cols-12');
+        primaryCol.classList.remove('lg:col-span-7');
+        secondaryCol.classList.add('hidden');
+        btnText.textContent = 'Expandir Painel';
+      } else {
+        wrapper.classList.add('max-w-5xl');
+        wrapper.classList.remove('max-w-md');
+        mainGrid.classList.add('lg:grid-cols-12');
+        primaryCol.classList.add('lg:col-span-7');
+        secondaryCol.classList.remove('hidden');
+        btnText.textContent = 'Modo Compacto';
+      }
+    }
+
+    // --- HISTÓRICO SEMANAL (LOCALSTORAGE) ---
+
+    function saveTodayToHistory() {
+      const calc = calculateSchedule();
+      const todayKey = getTodayKey();
+      const now = new Date();
+      const dayName = now.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+
+      // Calcula saldo em relação à meta de 8h43m (se já passou da saída, registra saldo real; senão, registra previsto 0)
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      let balanceMins = 0;
+      if (nowMins > calc.exactExitMins) {
+        balanceMins = nowMins - calc.exactExitMins;
+      }
+
+      const record = {
+        date: todayKey,
+        label: dayName,
+        entry: calc.entryStr,
+        lunchOut: calc.lunchOutStr,
+        lunchReturn: calc.lunchReturnStr,
+        exit: nowMins > calc.exactExitMins ? minutesToTimeStr(nowMins) : calc.exactExitStr,
+        balanceMins
+      };
+
+      const existingIdx = state.history.findIndex(item => item.date === todayKey);
+      if (existingIdx >= 0) {
+        state.history[existingIdx] = record;
+      } else {
+        state.history.unshift(record);
+      }
+
+      // Mantém os últimos 10 registros úteis
+      state.history = state.history.slice(0, 10);
+      saveState();
+      renderHistory();
+      showToast('Ponto de hoje salvo no histórico semanal!', 'success');
+    }
+
+    function renderHistory() {
+      const listEl = document.getElementById('weekly-list');
+      const balanceEl = document.getElementById('weekly-balance');
+
+      if (!state.history.length) {
+        listEl.innerHTML = `
+          <div class="text-center py-6 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700">
+            <p class="text-xs text-slate-500 dark:text-slate-400">Nenhum registro salvo ainda.</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Clique em <strong>"Salvar Ponto de Hoje"</strong> para acompanhar sua semana.</p>
+          </div>
+        `;
+        balanceEl.textContent = '+00h00m';
+        balanceEl.className = 'text-sm font-extrabold tabular-nums text-slate-500';
+        return;
+      }
+
+      let totalBalance = 0;
+      listEl.innerHTML = state.history.map(item => {
+        totalBalance += (item.balanceMins || 0);
+        const balStr = item.balanceMins === 0
+          ? 'Exato'
+          : (item.balanceMins > 0 ? `+${item.balanceMins}m` : `${item.balanceMins}m`);
+        const balColor = item.balanceMins > 5
+          ? 'text-amber-500'
+          : 'text-emerald-500';
+
+        return `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/50 text-xs">
+            <div>
+              <span class="font-bold capitalize text-slate-800 dark:text-slate-200">${item.label}</span>
+              <span class="text-[11px] text-slate-500 dark:text-slate-400 block tabular-nums">
+                ${item.entry} • ${item.lunchOut}–${item.lunchReturn} • ${item.exit}
+              </span>
+            </div>
+            <span class="font-extrabold tabular-nums ${balColor}">${balStr}</span>
+          </div>
+        `;
+      }).join('');
+
+      const sign = totalBalance >= 0 ? '+' : '';
+      balanceEl.textContent = `${sign}${formatDuration(totalBalance)}`;
+      balanceEl.className = `text-sm font-extrabold tabular-nums ${totalBalance > 15 ? 'text-amber-500' : 'text-emerald-500'}`;
+    }
+
+    // --- PERSISTÊNCIA NO LOCALSTORAGE ---
+
+    function saveState() {
+      try {
+        localStorage.setItem('pontosmart_8h43_state', JSON.stringify(state));
+      } catch (e) {
+        console.warn('Erro ao salvar no localStorage:', e);
+      }
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem('pontosmart_8h43_state');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state = { ...state, ...parsed };
+        }
+      } catch (e) {
+        console.warn('Erro ao carregar localStorage:', e);
+      }
+
+      // Sincroniza inputs com o estado carregado
+      document.getElementById('input-entry').value = state.entry;
+      document.getElementById('picker-entry').value = state.entry;
+      document.getElementById('input-lunch-out').value = state.lunchOut;
+      document.getElementById('picker-lunch-out').value = state.lunchOut;
+      document.getElementById('input-workload').value = state.workload || DEFAULT_WORKLOAD_STR;
+      document.getElementById('toggle-alarms-master').checked = state.alarmsMaster;
+      document.getElementById('alarm-lunch-out-enabled').checked = state.alarmLunchOut;
+      document.getElementById('alarm-lunch-return-enabled').checked = state.alarmLunchReturn;
+      document.getElementById('alarm-exit-enabled').checked = state.alarmExit;
+      document.getElementById('alarm-pre-warning').checked = state.preWarning5Min;
+      document.getElementById('select-alarm-tone').value = state.alarmTone || 'gentle';
+    }
+
+    /**
+     * Exporta histórico e configurações em arquivo JSON
+     */
+    function exportBackupJSON() {
+      const payload = {
+        app: 'PontoSmart',
+        exportedAt: new Date().toISOString(),
+        workload: state.workload,
+        history: state.history
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `pontosmart-backup-${getTodayKey()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON baixado com sucesso!', 'success');
+    }
+
+    /**
+     * Importa histórico e carga horária a partir de um arquivo JSON
+     */
+    function importBackupJSON(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (Array.isArray(data.history)) {
+            state.history = data.history;
+          }
+          if (data.workload && isValidTimeStr(data.workload)) {
+            state.workload = data.workload;
+            document.getElementById('input-workload').value = state.workload;
+          }
+          saveState();
+          updateUI();
+          renderHistory();
+          showToast('Backup restaurado com sucesso!', 'success');
+        } catch (err) {
+          showToast('Arquivo JSON inválido.', 'warning');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    /**
+     * Atualiza visualmente o badge de validação de um campo editável
+     */
+    function setFieldValidationBadge(badgeId, isValid) {
+      const badge = document.getElementById(badgeId);
+      if (!badge) return;
+      if (isValid) {
+        badge.textContent = 'OK';
+        badge.className = 'absolute right-3 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 pointer-events-none';
+      } else {
+        badge.textContent = 'HH:MM';
+        badge.className = 'absolute right-3 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-300 pointer-events-none';
+      }
+    }
+
+    /**
+     * Vincula um campo de texto editável com máscara inteligente + seletor de hora auxiliar opcional
+     */
+    function bindEditableTimeField({ inputId, pickerId = null, badgeId = null, stateKey }) {
+      const textInput = document.getElementById(inputId);
+      const pickerInput = pickerId ? document.getElementById(pickerId) : null;
+
+      // Seleciona todo o texto ao clicar/focar para facilitar digitação imediata
+      textInput.addEventListener('focus', () => {
+        setTimeout(() => textInput.select(), 10);
+      });
+
+      // Digitação em tempo real com máscara automática HH:MM
+      textInput.addEventListener('input', (e) => {
+        const masked = applyTimeMask(e.target.value);
+        e.target.value = masked;
+
+        const valid = isValidTimeStr(masked);
+        if (badgeId) setFieldValidationBadge(badgeId, valid);
+
+        if (valid) {
+          state[stateKey] = masked;
+          if (pickerInput) pickerInput.value = masked;
+          saveState();
+          updateUI();
+        }
+      });
+
+      // Ao sair do campo (blur), normaliza horários parciais (ex: "752" -> "07:52")
+      textInput.addEventListener('blur', (e) => {
+        const normalized = normalizeTimeOnBlur(e.target.value, state[stateKey]);
+        e.target.value = normalized;
+        if (pickerInput) pickerInput.value = normalized;
+        state[stateKey] = normalized;
+        if (badgeId) setFieldValidationBadge(badgeId, true);
+        saveState();
+        updateUI();
+      });
+
+      // Permite confirmar com Enter
+      textInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          textInput.blur();
+        }
+      });
+
+      // Sincroniza caso o usuário use o relógio seletor nativo auxiliar
+      if (pickerInput) {
+        pickerInput.addEventListener('change', (e) => {
+          if (isValidTimeStr(e.target.value)) {
+            state[stateKey] = e.target.value;
+            textInput.value = e.target.value;
+            if (badgeId) setFieldValidationBadge(badgeId, true);
+            saveState();
+            updateUI();
+          }
+        });
+      }
+    }
+
+    // --- EVENT LISTENERS ---
+
+    function initEvents() {
+      // Campo 1: Hora de Entrada (100% editável)
+      bindEditableTimeField({
+        inputId: 'input-entry',
+        pickerId: 'picker-entry',
+        badgeId: 'status-entry-valid',
+        stateKey: 'entry'
+      });
+
+      // Campo 2: Saída para o Almoço (100% editável)
+      bindEditableTimeField({
+        inputId: 'input-lunch-out',
+        pickerId: 'picker-lunch-out',
+        badgeId: 'status-lunch-valid',
+        stateKey: 'lunchOut'
+      });
+
+      // Campo 3: Carga Horária Diária (Editável, padrão 08:43)
+      bindEditableTimeField({
+        inputId: 'input-workload',
+        stateKey: 'workload'
+      });
+
+      // Botões para abrir o seletor nativo de relógio opcional
+      document.getElementById('btn-picker-entry').addEventListener('click', () => {
+        const picker = document.getElementById('picker-entry');
+        if (picker.showPicker) picker.showPicker();
+        else picker.click();
+      });
+
+      document.getElementById('btn-picker-lunch-out').addEventListener('click', () => {
+        const picker = document.getElementById('picker-lunch-out');
+        if (picker.showPicker) picker.showPicker();
+        else picker.click();
+      });
+
+      // Botões de ajuste rápido (-5m, -1m, +1m, +5m) para Entrada, Almoço e Carga Horária
+      document.querySelectorAll('.btn-adjust-min').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-target'); // 'entry', 'lunchOut' ou 'workload'
+          const delta = parseInt(btn.getAttribute('data-delta'), 10);
+          const currentMins = timeStrToMinutes(state[target]);
+          const updatedStr = minutesToTimeStr(currentMins + delta);
+
+          state[target] = updatedStr;
+          if (target === 'entry') {
+            document.getElementById('input-entry').value = updatedStr;
+            document.getElementById('picker-entry').value = updatedStr;
+            setFieldValidationBadge('status-entry-valid', true);
+          } else if (target === 'lunchOut') {
+            document.getElementById('input-lunch-out').value = updatedStr;
+            document.getElementById('picker-lunch-out').value = updatedStr;
+            setFieldValidationBadge('status-lunch-valid', true);
+          } else if (target === 'workload') {
+            document.getElementById('input-workload').value = updatedStr;
+          }
+
+          saveState();
+          updateUI();
+        });
+      });
+
+      // Restaurar Carga Horária Padrão (08:43)
+      document.getElementById('btn-reset-workload').addEventListener('click', () => {
+        state.workload = DEFAULT_WORKLOAD_STR;
+        document.getElementById('input-workload').value = DEFAULT_WORKLOAD_STR;
+        saveState();
+        updateUI();
+        showToast('Carga horária restaurada para 08:43.', 'info');
+      });
+
+      // Digitação em tempo real com máscara automática HH:MM
+      textInput.addEventListener('input', (e) => {
+        const masked = applyTimeMask(e.target.value);
+        e.target.value = masked;
+
+        const valid = isValidTimeStr(masked);
+        setFieldValidationBadge(badgeId, valid);
+
+        if (valid) {
+          state[stateKey] = masked;
+          pickerInput.value = masked;
+          saveState();
+          updateUI();
+        }
+      });
+
+      // Ao sair do campo (blur), normaliza horários parciais (ex: "752" -> "07:52")
+      textInput.addEventListener('blur', (e) => {
+        const normalized = normalizeTimeOnBlur(e.target.value, state[stateKey]);
+        e.target.value = normalized;
+        pickerInput.value = normalized;
+        state[stateKey] = normalized;
+        setFieldValidationBadge(badgeId, true);
+        saveState();
+        updateUI();
+      });
+
+      // Permite confirmar com Enter
+      textInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          textInput.blur();
+        }
+      });
+
+      // Sincroniza caso o usuário use o relógio seletor nativo auxiliar
+      pickerInput.addEventListener('change', (e) => {
+        if (isValidTimeStr(e.target.value)) {
+          state[stateKey] = e.target.value;
+          textInput.value = e.target.value;
+          setFieldValidationBadge(badgeId, true);
+          saveState();
+          updateUI();
+        }
+      });
+    }
+
+    // --- EVENT LISTENERS ---
+
+    function initEvents() {
+      // Campo 1: Hora de Entrada (100% editável)
+      bindEditableTimeField({
+        inputId: 'input-entry',
+        pickerId: 'picker-entry',
+        badgeId: 'status-entry-valid',
+        stateKey: 'entry'
+      });
+
+      // Campo 2: Saída para o Almoço (100% editável)
+      bindEditableTimeField({
+        inputId: 'input-lunch-out',
+        pickerId: 'picker-lunch-out',
+        badgeId: 'status-lunch-valid',
+        stateKey: 'lunchOut'
+      });
+
+      // Botões para abrir o seletor nativo de relógio opcional
+      document.getElementById('btn-picker-entry').addEventListener('click', () => {
+        const picker = document.getElementById('picker-entry');
+        if (picker.showPicker) picker.showPicker();
+        else picker.click();
+      });
+
+      document.getElementById('btn-picker-lunch-out').addEventListener('click', () => {
+        const picker = document.getElementById('picker-lunch-out');
+        if (picker.showPicker) picker.showPicker();
+        else picker.click();
+      });
+
+      // Botões de ajuste rápido (-5m, -1m, +1m, +5m)
+      document.querySelectorAll('.btn-adjust-min').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-target'); // 'entry' ou 'lunchOut'
+          const delta = parseInt(btn.getAttribute('data-delta'), 10);
+          const currentMins = timeStrToMinutes(state[target]);
+          const updatedStr = minutesToTimeStr(currentMins + delta);
+
+          state[target] = updatedStr;
+          if (target === 'entry') {
+            document.getElementById('input-entry').value = updatedStr;
+            document.getElementById('picker-entry').value = updatedStr;
+            setFieldValidationBadge('status-entry-valid', true);
+          } else {
+            document.getElementById('input-lunch-out').value = updatedStr;
+            document.getElementById('picker-lunch-out').value = updatedStr;
+            setFieldValidationBadge('status-lunch-valid', true);
+          }
+
+          saveState();
+          updateUI();
+        });
+      });
+
+      // Botões "Agora" para preenchimento instantâneo
+      document.getElementById('btn-now-entry').addEventListener('click', () => {
+        const now = new Date();
+        const str = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        state.entry = str;
+        document.getElementById('input-entry').value = str;
+        document.getElementById('picker-entry').value = str;
+        setFieldValidationBadge('status-entry-valid', true);
+        saveState();
+        updateUI();
+        showToast(`Entrada marcada às ${str}`, 'info');
+      });
+
+      document.getElementById('btn-now-lunch-out').addEventListener('click', () => {
+        const now = new Date();
+        const str = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        state.lunchOut = str;
+        document.getElementById('input-lunch-out').value = str;
+        document.getElementById('picker-lunch-out').value = str;
+        setFieldValidationBadge('status-lunch-valid', true);
+        saveState();
+        updateUI();
+        showToast(`Saída para almoço marcada às ${str}`, 'info');
+      });
+
+      // Botão "Voltei agora" (ajuste opcional se atrasar/adiantar almoço)
+      document.getElementById('btn-returned-now').addEventListener('click', () => {
+        const now = new Date();
+        const str = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        state.customLunchReturn = str;
+        saveState();
+        updateUI();
+        showToast(`Retorno ajustado para ${str}. Saída recalculada!`, 'info');
+      });
+
+      // Restaurar retorno automático (+1h)
+      document.getElementById('btn-reset-lunch-auto').addEventListener('click', () => {
+        state.customLunchReturn = null;
+        saveState();
+        updateUI();
+        showToast('Retorno restaurado para automático (+1h00).', 'info');
+      });
+
+      // Restaurar horário padrão (07:43 / 12:00)
+      document.getElementById('btn-reset-default').addEventListener('click', () => {
+        state.entry = '07:43';
+        state.lunchOut = '12:00';
+        state.customLunchReturn = null;
+        document.getElementById('input-entry').value = '07:43';
+        document.getElementById('picker-entry').value = '07:43';
+        document.getElementById('input-lunch-out').value = '12:00';
+        document.getElementById('picker-lunch-out').value = '12:00';
+        setFieldValidationBadge('status-entry-valid', true);
+        setFieldValidationBadge('status-lunch-valid', true);
+        saveState();
+        updateUI();
+        showToast('Horários padrão restaurados (07:43 e 12:00).', 'info');
+      });
+
+      // Controles de Alarmes
+      document.getElementById('toggle-alarms-master').addEventListener('change', (e) => {
+        state.alarmsMaster = e.target.checked;
+        saveState();
+        updateUI();
+      });
+      document.getElementById('alarm-lunch-out-enabled').addEventListener('change', (e) => {
+        state.alarmLunchOut = e.target.checked;
+        saveState();
+        updateUI();
+      });
+      document.getElementById('alarm-lunch-return-enabled').addEventListener('change', (e) => {
+        state.alarmLunchReturn = e.target.checked;
+        saveState();
+        updateUI();
+      });
+      document.getElementById('alarm-exit-enabled').addEventListener('change', (e) => {
+        state.alarmExit = e.target.checked;
+        saveState();
+        updateUI();
+      });
+      document.getElementById('alarm-pre-warning').addEventListener('change', (e) => {
+        state.preWarning5Min = e.target.checked;
+        saveState();
+      });
+      document.getElementById('select-alarm-tone').addEventListener('change', (e) => {
+        state.alarmTone = e.target.value;
+        saveState();
+        playAlarmSound();
+      });
+
+      // Testar Som e Permissões
+      document.getElementById('btn-test-sound').addEventListener('click', () => {
+        playAlarmSound();
+        showToast('Tocando som de alerta!', 'info');
+      });
+      document.getElementById('btn-req-notif').addEventListener('click', requestWindowsNotificationPermission);
+
+      // Fechar modal de alarme disparado
+      document.getElementById('btn-dismiss-alarm').addEventListener('click', () => {
+        document.getElementById('alarm-modal').classList.add('hidden');
+      });
+
+      // Tela Cheia, Janela Flutuante (PiP) e Modo Compacto
+      document.getElementById('btn-fullscreen').addEventListener('click', toggleFullscreenMode);
+      document.addEventListener('fullscreenchange', syncFullscreenButtonUI);
+      document.getElementById('btn-pip').addEventListener('click', toggleFloatingPiPWindow);
+      document.getElementById('btn-compact-mode').addEventListener('click', () => toggleCompactMode());
+
+      // Modal de Dicas Windows
+      document.getElementById('btn-windows-help').addEventListener('click', () => {
+        document.getElementById('windows-help-modal').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-help').addEventListener('click', () => {
+        document.getElementById('windows-help-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-ok-help').addEventListener('click', () => {
+      // Salvar, Exportar, Importar e Limpar Histórico
+      document.getElementById('btn-save-today').addEventListener('click', saveTodayToHistory);
+      document.getElementById('btn-export-backup').addEventListener('click', exportBackupJSON);
+      document.getElementById('btn-import-backup').addEventListener('click', () => {
+        document.getElementById('input-import-file').click();
+      });
+      document.getElementById('input-import-file').addEventListener('change', (e) => {
+        importBackupJSON(e.target.files[0]);
+        e.target.value = '';
+      });
+      document.getElementById('btn-clear-history').addEventListener('click', () => {
+        state.history = [];
+        saveState();
+        renderHistory();
+        showToast('Histórico semanal limpo.', 'info');
+      });
+    }
+
+    // Inicialização ao carregar a página
+    window.onload = function () {
+      loadState();
+      initEvents();
+      updateUI();
+      renderHistory();
+
+      // Atualiza relógio e checa alarmes a cada 1 segundo
+      setInterval(() => {
+        const calc = calculateSchedule();
+        updateLiveClockAndProgress(calc);
+        updatePipContent(calc);
+      }, 1000);
+    };
+  </script>
+</body>
+</html>
